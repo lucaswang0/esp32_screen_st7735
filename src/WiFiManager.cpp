@@ -26,7 +26,8 @@ WiFiManager::WiFiManager() :
  _reconnectAttempts(0),
  _reconnectWaitUntil(0),
  _netReady(false),
- _activeCredIndex(-1) {
+ _activeCredIndex(-1),
+ _lastSSID("") {
 }
 
 bool WiFiManager::connect() {
@@ -174,6 +175,11 @@ bool WiFiManager::connectSavedIndex(int idx, unsigned long timeoutMs) {
 
  if (WiFi.status() == WL_CONNECTED) {
   _activeCredIndex = idx;
+  // 记住本次成功的 SSID：下次开机优先直连，只有变更时才写 NVS
+  if (_lastSSID != savedCredentials[idx].ssid) {
+   _lastSSID = savedCredentials[idx].ssid;
+   preferences.putString("last", _lastSSID);
+  }
   ESP_LOGI(TAG, "[WiFi] SSID: %s connected", savedCredentials[idx].ssid.c_str());
   return true;
  }
@@ -346,6 +352,20 @@ void WiFiManager::begin() {
  }
 
  loadCredentials();
+
+ // 读取"上次连接成功"的 SSID，开机优先直连（命中即可省去扫描与逐个重试）
+ _lastSSID = preferences.getString("last", "");
+ _activeCredIndex = -1;
+ for (int i = 0; i < credentialCount; i++) {
+  if (savedCredentials[i].ssid == _lastSSID) {
+   _activeCredIndex = i;
+   break;
+  }
+ }
+ if (_lastSSID.length() > 0) {
+  ESP_LOGI(TAG, "[WiFi] 上次连接成功的 SSID: %s", _lastSSID.c_str());
+ }
+
  ESP_LOGI(TAG, "Initialized");
 
  // 置位后 connect() 不再重复调用 begin()，避免 Preferences 二次 begin 返回 false
@@ -359,6 +379,20 @@ bool WiFiManager::autoConnect() {
  }
 
  ESP_LOGI(TAG, "Trying saved WiFi credentials...");
+
+ // 快路径：优先直连上次连接成功的 SSID（不扫描，开机即联网）
+ int lastIdx = -1;
+ for (int i = 0; i < credentialCount; i++) {
+  if (savedCredentials[i].ssid == _lastSSID) {
+   lastIdx = i;
+   break;
+  }
+ }
+ if (lastIdx >= 0) {
+  ESP_LOGI(TAG, "[WiFi] 优先连接上次成功的 SSID: %s", _lastSSID.c_str());
+  if (connectSavedIndex(lastIdx, WIFI_FAST_CONNECT_TIMEOUT_MS)) return true;
+  ESP_LOGW(TAG, "[WiFi] 上次成功的 SSID 连接失败，回退到扫描重试");
+ }
 
  // 先扫描环境：只连接“可见”的已存 WiFi，避免对不可见凭据盲等 20s
  WiFi.disconnect(false);

@@ -105,6 +105,7 @@ private:
     static const unsigned long SMART_CONFIG_TIMEOUT_MS = 30 * 1000UL;
     static const unsigned long CONFIG_MODE_TIMEOUT_MS = 10 * 60 * 1000UL;
     static const unsigned long WIFI_CONNECT_TIMEOUT_MS = 20 * 1000UL;
+    static const unsigned long WIFI_FAST_CONNECT_TIMEOUT_MS = 10 * 1000UL; // 直连上次成功 SSID 的超时
     unsigned long _configModeStartTime; // 配网窗口起点
     bool _configDisabled;               // 配网超时后禁用（只能重启后再配网）
 
@@ -118,6 +119,7 @@ private:
     // 联网就绪标志：未连接 = false，阻止其它联网应用访问网络（isConnected() 返回该标志）
     bool _netReady;
     int _activeCredIndex;               // 上次连接成功的凭据索引
+    String _lastSSID;                   // 上次连接成功的 SSID（持久化于 NVS "last"）
 };
 
 #endif
